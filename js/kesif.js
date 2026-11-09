@@ -53,7 +53,10 @@ async function getir(tasima, url, zamanAsimi) {
 export async function adresYokla(tasima, ip, zamanAsimi = 1500) {
   const adlar = Object.keys(PORTLAR);
   const acik = {};
-  const sonuc = await Promise.all(adlar.map((a) => tasima.portAcikMi(ip, PORTLAR[a], zamanAsimi).catch(() => false)));
+  const sonuc = await Promise.all(adlar.map((a) => tasima.portAcikMi(ip, PORTLAR[a], zamanAsimi).catch((e) => {
+    if (/YEREL_AG_IZNI/.test(e.message || '')) throw e;
+    return false;
+  })));
   adlar.forEach((a, i) => { acik[a] = sonuc[i]; });
 
   if (acik.samsungApi) {
@@ -66,14 +69,14 @@ export async function adresYokla(tasima, ip, zamanAsimi = 1500) {
     const d = api?.device;
     if (d && /samsung/i.test(api.type || d.type || '') && !/^\d{2}_/.test(d.model || '')) {
       return {
-        ip, nesil: 'tizen', ad: (d.name || api.name || 'Samsung TV').replace(/^\[TV\]\s*/, ''),
+        ip, nesil: acik.samsungEslesme && acik.samsungKomut ? 'sifreli' : 'tizen', ad: (d.name || api.name || 'Samsung TV').replace(/^\[TV\]\s*/, ''),
         model: d.modelName || d.model || '', duid: d.duid || d.id || api.id || 'tizen-' + ip,
         tokenGerekli: d.TokenAuthSupport === 'true' || d.TokenAuthSupport === true,
       };
     }
   }
-  // 8001 cevap vermedi (TV yeni açılıyor) ama 8001+8002 açık: 2016+ Tizen
-  if (acik.samsungApi && acik.samsungGuvenli) {
+  // Yalnız güvenli komut portunu açan Tizen de bulunmalı; H/J portları varsa onu tercih et.
+  if (acik.samsungGuvenli && !(acik.samsungEslesme && acik.samsungKomut)) {
     return { ip, nesil: 'tizen', ad: 'Samsung TV', model: '', duid: 'tizen-' + ip, tokenGerekli: true };
   }
   if (acik.samsungEski) {
@@ -154,7 +157,7 @@ async function wsAcilirMi(tasima, url, zamanAsimi) {
  * @returns {Promise<Array>} bulunan TV'ler
  */
 // 32/1500 ölçümde beklemedeki Samsung'u kaçırdı; 40/2000 ~14 sn'de buluyor (192.168.18.0/24, 2026-10-14).
-export async function agiTara(tasima, { yerelIp, eslesti = () => {}, paralel = 40, zamanAsimi = 2000 } = {}) {
+export async function agiTara(tasima, { yerelIp, eslesti = () => {}, iptal = () => false, paralel = 40, zamanAsimi = 2000 } = {}) {
   const ip = yerelIp || (await tasima.yerelIp());
   const m = /^(\d+\.\d+\.\d+)\.(\d+)$/.exec(ip || '');
   if (!m) throw new Error('Wi-Fi ağına bağlı değilsiniz');
@@ -166,11 +169,14 @@ export async function agiTara(tasima, { yerelIp, eslesti = () => {}, paralel = 4
 
   const bulunan = [];
   let sira = 0;
+  let durdu = false;
   async function isci() {
-    while (sira < adresler.length) {
+    while (!durdu && !iptal() && sira < adresler.length) {
       const hedef = adresler[sira++];
-      const tv = await adresYokla(tasima, hedef, zamanAsimi);
-      if (tv) { bulunan.push(tv); eslesti(tv); }
+      let tv;
+      try { tv = await adresYokla(tasima, hedef, zamanAsimi); }
+      catch (e) { durdu = true; throw e; }
+      if (tv && !durdu && !iptal()) { bulunan.push(tv); eslesti(tv); }
     }
   }
   await Promise.all(Array.from({ length: paralel }, isci));

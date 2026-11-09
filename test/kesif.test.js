@@ -117,3 +117,34 @@ test('ipDuzelt: virgül, boşluk ve baştaki sıfırlar', () => {
   assert.equal(ipDuzelt('192.168.1.300'), null);
   assert.equal(ipDuzelt(''), null);
 });
+
+test('adresYokla: yalnız 8002 açık Tizen kaçırılmaz', async () => {
+  const tv = await adresYokla(sahte({ acik: ['10.0.0.9:8002'] }), '10.0.0.9');
+  assert.equal(tv.nesil, 'tizen');
+  assert.equal(tv.tokenGerekli, true);
+});
+
+test('adresYokla: yıl öneksiz H/J cevabında eşleşme portları şifreli nesli belirler', async () => {
+  const api = { ...H6200, device: { ...H6200.device, model: 'UE40H6200' } };
+  const tv = await adresYokla(sahte({ api: { '10.0.0.9': api }, acik: ['10.0.0.9:8080', '10.0.0.9:8000'] }), '10.0.0.9');
+  assert.equal(tv.nesil, 'sifreli');
+});
+
+test('agiTara: izin engeli TV yok gibi gösterilmez ve yeni adresler taranmaz', async () => {
+  let yoklanan = 0;
+  const t = { ...sahte({}), async portAcikMi() {
+    yoklanan++;
+    throw new Error('YEREL_AG_IZNI: Yerel Ağ iznini açın');
+  } };
+  await assert.rejects(agiTara(t, { paralel: 1 }), /YEREL_AG_IZNI/);
+  assert.equal(yoklanan, 10);
+});
+
+test('agiTara: iptal edilen tarama yeni adres açmaz veya sonuç bildirmez', async () => {
+  let iptal = false;
+  let yoklanan = 0;
+  const t = { ...sahte({}), async portAcikMi() { yoklanan++; iptal = true; return true; } };
+  const bulunan = await agiTara(t, { paralel: 1, iptal: () => iptal, eslesti: () => assert.fail('iptal sonrası sonuç') });
+  assert.deepEqual(bulunan, []);
+  assert.equal(yoklanan, 10);
+});

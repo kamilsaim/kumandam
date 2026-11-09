@@ -14,7 +14,7 @@ import { macBayt, sihirliPaket, uyandirmaHedefleri, UYANDIRMA_PORTU } from './uy
 import { uygulamaIstekleri, uygulamaListesi } from './uygulamalar.js';
 import { gunluk, raporMetni } from './gunluk.js';
 
-const SURUM = '1.2';
+const SURUM = '1.3';
 const $ = (id) => document.getElementById(id);
 const tasima = tasimaOlustur();
 const Titresim = yerelMi() ? yerelEklenti('Haptics') : null;
@@ -147,7 +147,10 @@ async function taramayiBaslat() {
   };
 
   try {
-    const bulunan = await agiTara(tasima, { eslesti: ekle });
+    const yerelIp = await tasima.yerelIp();
+    if (bu !== taramaSayac) return;
+    gunluk(`Yerel IP: ${yerelIp || 'yok'}; taranan ağ: ${yerelIp?.replace(/\.\d+$/, '.1-254') || 'yok'}`);
+    const bulunan = await agiTara(tasima, { yerelIp, eslesti: ekle, iptal: () => bu !== taramaSayac });
     if (bu !== taramaSayac) return;
     gunluk(`Tarama bitti: ${bulunan.length} TV ${bulunan.map((x) => `${x.nesil}@${x.ip}`).join(' ')}`);
     const kayitliSayisi = kayitliTvler().length;
@@ -159,6 +162,7 @@ async function taramayiBaslat() {
         : 'Televizyon bulunamadı. Televizyon açık ve aynı Wi-Fi ağında mı? Şu an Samsung, Android TV, LG ve Roku destekleniyor.';
     if (bulunan.length === 1 && !kayitliSayisi && !tv) tvSec(bulunan[0]);
   } catch (e) {
+    if (bu !== taramaSayac) return;
     $('taramaDurum').textContent = e.message;
     gunluk('Tarama hatası: ' + e.message);
   } finally {
