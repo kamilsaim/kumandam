@@ -14,7 +14,7 @@ export class RokuAdaptor {
 
   async post(yol) {
     const c = await this.tasima.http({ yontem: 'POST', url: `http://${this.ip}:8060/${yol}`, govde: '', zamanAsimi: 4000 });
-    if (c.durum >= 300) throw new Error(`Roku ${c.durum} döndü`);
+    if (c.durum < 200 || c.durum >= 300) throw new Error(`Roku ${c.durum} döndü`);
   }
 
   async baglan(kimlik) {

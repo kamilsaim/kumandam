@@ -176,17 +176,20 @@ async function elleBaglan(metin) {
     $('taramaDurum').textContent = 'IP adresi 192.168.1.50 biçiminde olmalı (4 sayı, aralarında nokta).';
     return;
   }
+  const bu = ++taramaSayac; // süren otomatik tarama tanı mesajını veya seçimi ezmesin
+  $('taramaDonen').hidden = false;
   $('elleIp').value = ip;
   $('taramaDurum').textContent = ip + ' yoklanıyor…';
   try {
     const bulunan = await adresYokla(tasima, ip, 4000);
+    if (bu !== taramaSayac) return;
     if (bulunan) {
-      taramaSayac++; // süren taramanın sonucu bu seçimi ezmesin
       tvSec(bulunan);
       return;
     }
     $('taramaDurum').textContent = ip + ' inceleniyor…';
     const { portlar, ipucu } = await portlariTani(tasima, ip, 3000);
+    if (bu !== taramaSayac) return;
     gunluk(`Elle IP ${ip}: TV tanınmadı, açık portlar: ${portlar.join(',') || 'yok'}`);
     $('taramaDurum').textContent = !portlar.length
       ? ip + ' adresine ulaşılamadı. Televizyon açık mı, adres doğru mu, telefon aynı Wi-Fi ağında mı?'
@@ -194,8 +197,11 @@ async function elleBaglan(metin) {
         + (ipucu.length ? ' (olası tür: ' + ipucu.join(', ') + ')' : '')
         + '. Bu bilgiyi geliştiriciye iletirsen destek eklenebilir.';
   } catch (e) {
+    if (bu !== taramaSayac) return;
     $('taramaDurum').textContent = ip + ': ' + e.message;
     gunluk(`Elle IP ${ip} hatası: ${e.message}`);
+  } finally {
+    if (bu === taramaSayac) $('taramaDonen').hidden = true;
   }
 }
 
@@ -452,14 +458,19 @@ function eslesmeGoster(tur) {
 let pinGonderiliyor = false;
 async function pinGonder(pin) {
   // 4. rakamda otomatik gönderilir; ardından gelen "Eşleştir" basışı ikinci kez göndermesin
-  if (pinGonderiliyor) return;
+  if (pinGonderiliyor || !adaptor) return;
   pinGonderiliyor = true;
+  const bu = baglanSayac;
+  const a = adaptor;
+  const anahtar = kimlikAnahtari();
   $('eslesmeHata').textContent = '';
   try {
-    const kimlik = await adaptor.pinGir(pin);
-    depo.yaz(kimlikAnahtari(), kimlik);
+    const kimlik = await a.pinGir(pin);
+    if (bu !== baglanSayac || adaptor !== a) return;
+    depo.yaz(anahtar, kimlik);
     await baglan();
   } catch (e) {
+    if (bu !== baglanSayac || adaptor !== a) return;
     gunluk('Eşleşme hatası: ' + e.message);
     $('eslesmeHata').textContent = /PIN|Kod yanlış/.test(e.message) ? 'Kod tutmadı. Ekrandakini tekrar gir.' : e.message;
     $('pinGiris').value = '';
@@ -506,14 +517,17 @@ function tuslariBagla() {
     }
     // Basılı tutunca tekrar: ilk basış hemen, 400 ms sonra 150 ms'de bir
     let bekleme, aralik;
-    const birak = () => { clearTimeout(bekleme); clearInterval(aralik); b.classList.remove('basili'); };
+    const birak = () => { clearTimeout(bekleme); clearInterval(aralik); bekleme = aralik = null; b.classList.remove('basili'); };
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      birak();
       b.classList.add('basili');
       tusGonder(ad);
       bekleme = setTimeout(() => { aralik = setInterval(() => tusGonder(ad), 150); }, 400);
     });
     for (const o of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(o, birak);
+    window.addEventListener('blur', birak);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) birak(); });
   }
 }
 
@@ -703,13 +717,13 @@ function olaylariBagla() {
   $('hakkindaKatman').onclick = (e) => { if (e.target === $('hakkindaKatman')) $('hakkindaKatman').hidden = true; };
   $('klavyeTus').onclick = klavyeAc;
   $('klavyeKapat').onclick = klavyeKapat;
-  $('klavyeForm').onsubmit = (e) => {
+  $('klavyeForm').onsubmit = async (e) => {
     e.preventDefault();
     const m = $('klavyeGiris').value;
     if (!m || !bagli) return;
     try {
-      adaptor.yazi(m);
-      adaptor.yaziBitir?.();
+      await adaptor.yazi(m);
+      await adaptor.yaziBitir?.();
       titret();
       klavyeKapat();
     } catch (err) { bildir(err.message); }

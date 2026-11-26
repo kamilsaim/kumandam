@@ -82,8 +82,26 @@ export class EskiAdaptor {
     const yerelIp = await this.tasima.yerelIp();
     await new Promise((tamam, hata) => {
       let bitti = false;
+      let basarisiz = false;
       let tampon = new Uint8Array(0);
-      const son = (f, x) => { if (!bitti) { bitti = true; f(x); } };
+      let zamanlayici;
+      const zamanla = (ms) => {
+        clearTimeout(zamanlayici);
+        zamanlayici = setTimeout(() => {
+          son(hata, new Error('TV bağlantısı zaman aşımına uğradı'));
+          this.baglanti?.kapat();
+          this.baglanti = null;
+        }, ms);
+      };
+      const son = (f, x) => {
+        if (!bitti) {
+          bitti = true;
+          if (f === hata) basarisiz = true;
+          clearTimeout(zamanlayici);
+          f(x);
+        }
+      };
+      zamanla(10000);
       this.tasima.tcpAc(this.ip, 55000, {
         veri: (bayt) => {
           tampon = birlestir(tampon, bayt);
@@ -91,7 +109,7 @@ export class EskiAdaptor {
           if (!d) return;
           tampon = new Uint8Array(0);
           if (d === 'izinli') son(tamam);
-          else if (d === 'bekliyor') durumBildir('izin-bekleniyor');
+          else if (d === 'bekliyor') { zamanla(60000); durumBildir('izin-bekleniyor'); }
           else if (d === 'reddedildi') son(hata, new Error('TV bağlantıya izin vermedi'));
           else if (d === 'zamanasimi') son(hata, new Error('TV\'deki izin sorusu zaman aşımına uğradı'));
         },
@@ -101,6 +119,7 @@ export class EskiAdaptor {
           else this.olay('koptu');
         },
       }).then((b) => {
+        if (basarisiz) { b.kapat(); return; }
         this.baglanti = b;
         b.gonder(kimlikPaketi(yerelIp, this.cihazKimlik));
       }, (e) => son(hata, e));

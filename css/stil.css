@@ -66,6 +66,7 @@ input { font: inherit; }
 .guc { width: 52px; height: 52px; border-radius: 50%; color: var(--kotu); font-size: 22px; padding: 0; }
 
 .ekran { flex: 1; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.ekran:not(.kumanda) { overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 12px; }
 .kumanda.kopuk .tus { opacity: .45; }
 
 .satir { display: flex; gap: 10px; }

@@ -80,8 +80,21 @@ export class AndroidTvAdaptor {
     this.eslesme?.b.kapat();
     this.eslesme = null;
     let bekleyen = null;
-    const bekle = () => new Promise((tamam, hata) => { bekleyen = { tamam, hata }; });
-    const bitir = (f, x) => { const b = bekleyen; bekleyen = null; b?.[f](x); };
+    const bitir = (f, x) => {
+      const b = bekleyen;
+      bekleyen = null;
+      if (!b) return;
+      clearTimeout(b.zamanlayici);
+      b[f](x);
+    };
+    const bekle = (sure = 15000) => new Promise((tamam, hata) => {
+      const zamanlayici = setTimeout(() => {
+        if (bekleyen?.zamanlayici === zamanlayici) {
+          bitir('hata', new Error('TV cevap vermedi'));
+        }
+      }, sure);
+      bekleyen = { tamam, hata, zamanlayici };
+    });
 
     const e = await this.tlsAc(ESLESME_PORT, (m) => {
       if (m[2]?.[0] !== DURUM_TAMAM) {

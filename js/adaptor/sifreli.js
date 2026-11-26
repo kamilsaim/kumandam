@@ -94,6 +94,20 @@ export class SifreliAdaptor {
 
     await new Promise((tamam, hata) => {
       let acildi = false;
+      let bitti = false;
+      let basarisiz = false;
+      const zamanlayici = setTimeout(() => {
+        son(hata, new Error('komut kanalı zaman aşımına uğradı'));
+        this.ws?.kapat();
+        this.ws = null;
+      }, 10000);
+      const son = (f, x) => {
+        if (bitti) return;
+        bitti = true;
+        if (f === hata) basarisiz = true;
+        clearTimeout(zamanlayici);
+        f(x);
+      };
       // TV ilk mesajı wsAc sözü çözülmeden gönderebilir; cevaplar söz üzerinden gider.
       const wsSoz = this.tasima.wsAc(`ws://${this.ip}:8000/socket.io/1/websocket/${sid}`, {
         mesaj: (m) => wsSoz.then((ws) => {
@@ -103,18 +117,21 @@ export class SifreliAdaptor {
             ws.gonder('1::' + AD_ALANI);
           } else if (m.startsWith('1::' + AD_ALANI) && !acildi) {
             acildi = true;
-            tamam();
+            son(tamam);
           } else if (m.startsWith('2::')) {
             ws.gonder('2::');
           }
         }),
         kapandi: () => {
           this.ws = null;
-          if (!acildi) hata(new Error('komut kanalı açılamadı'));
+          if (!acildi) son(hata, new Error('komut kanalı açılamadı'));
           else this.olay('koptu');
         },
       });
-      wsSoz.then((ws) => { this.ws = ws; }, hata);
+      wsSoz.then((ws) => {
+        if (basarisiz) { ws.kapat(); return; }
+        this.ws = ws;
+      }, (e) => son(hata, e));
     });
     return { durum: 'hazir', kimlik: this.kimlik };
   }

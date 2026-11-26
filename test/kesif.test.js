@@ -148,3 +148,17 @@ test('agiTara: iptal edilen tarama yeni adres açmaz veya sonuç bildirmez', asy
   assert.deepEqual(bulunan, []);
   assert.equal(yoklanan, 10);
 });
+
+test('adresYokla: yıl öneksiz Samsung cevabında wifiMac korunur', async () => {
+  const t = sahte({
+    api: {
+      '192.168.1.50': {
+        type: 'Samsung SmartTV',
+        device: { name: '[TV] Salon', model: 'UN55MU7000', wifiMac: 'AA:BB:CC:DD:EE:FF', TokenAuthSupport: 'true' },
+      },
+    },
+  });
+  const tv = await adresYokla(t, '192.168.1.50');
+  assert.equal(tv.nesil, 'tizen');
+  assert.equal(tv.mac, 'AA:BB:CC:DD:EE:FF');
+});

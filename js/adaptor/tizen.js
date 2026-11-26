@@ -50,7 +50,21 @@ export class TizenAdaptor {
 
     await new Promise((tamam, hata) => {
       let bitti = false;
-      const son = (f, x) => { if (!bitti) { bitti = true; f(x); } };
+      let basarisiz = false;
+      const beklemeMs = this.tokenGerekli && !this.kimlik?.token ? 60000 : 10000;
+      const zamanlayici = setTimeout(() => {
+        son(hata, new Error('TV bağlantısı zaman aşımına uğradı'));
+        this.ws?.kapat();
+        this.ws = null;
+      }, beklemeMs);
+      const son = (f, x) => {
+        if (!bitti) {
+          bitti = true;
+          if (f === hata) basarisiz = true;
+          clearTimeout(zamanlayici);
+          f(x);
+        }
+      };
       const wsSoz = this.tasima.wsAc(this.adres(), {
         mesaj: (m) => {
           let v;
@@ -83,7 +97,10 @@ export class TizenAdaptor {
           else this.olay('koptu');
         },
       }, { kendiImzaliKabul: true });
-      wsSoz.then((ws) => { this.ws = ws; }, (e) => son(hata, e));
+      wsSoz.then((ws) => {
+        if (basarisiz) { ws.kapat(); return; }
+        this.ws = ws;
+      }, (e) => son(hata, e));
     });
     return { durum: 'hazir', kimlik: this.kimlik || {} };
   }

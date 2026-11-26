@@ -35,11 +35,16 @@ export class LgAdaptor {
       }
     }
     if (son) throw son;
-    const cevap = await this.istek('ssap://com.webos.service.networkinput/getPointerInputSocket');
-    this.isaretci = await this.tasima.wsAc(cevap.socketPath, {
-      mesaj: () => {},
-      kapandi: () => { this.isaretci = null; },
-    }, { kendiImzaliKabul: true });
+    try {
+      const cevap = await this.istek('ssap://com.webos.service.networkinput/getPointerInputSocket');
+      this.isaretci = await this.tasima.wsAc(cevap.socketPath, {
+        mesaj: () => {},
+        kapandi: () => { this.isaretci = null; },
+      }, { kendiImzaliKabul: true });
+    } catch (e) {
+      this.kapat();
+      throw e;
+    }
     return { durum: 'hazir', kimlik: this.kimlik };
   }
 
@@ -97,11 +102,14 @@ export class LgAdaptor {
     if (!this.ana) return Promise.reject(new Error('TV bağlı değil'));
     const id = 'i' + (++this.sayac);
     return new Promise((tamam, hata) => {
-      this.bekleyen.set(id, { tamam, hata });
-      this.ana.gonder(JSON.stringify({ type: 'request', id, uri, ...(payload ? { payload } : {}) }));
-      setTimeout(() => {
+      const zamanlayici = setTimeout(() => {
         if (this.bekleyen.delete(id)) hata(new Error('TV cevap vermedi'));
       }, 6000);
+      this.bekleyen.set(id, {
+        tamam: (v) => { clearTimeout(zamanlayici); tamam(v); },
+        hata: (e) => { clearTimeout(zamanlayici); hata(e); },
+      });
+      this.ana.gonder(JSON.stringify({ type: 'request', id, uri, ...(payload ? { payload } : {}) }));
     });
   }
 
@@ -152,6 +160,8 @@ export class LgAdaptor {
   }
 
   kapat() {
+    for (const [, b] of this.bekleyen) b.hata(new Error('Bağlantı kapatıldı'));
+    this.bekleyen.clear();
     this.isaretci?.kapat();
     this.ana?.kapat();
     this.isaretci = this.ana = null;

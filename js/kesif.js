@@ -72,6 +72,7 @@ export async function adresYokla(tasima, ip, zamanAsimi = 1500) {
         ip, nesil: acik.samsungEslesme && acik.samsungKomut ? 'sifreli' : 'tizen', ad: (d.name || api.name || 'Samsung TV').replace(/^\[TV\]\s*/, ''),
         model: d.modelName || d.model || '', duid: d.duid || d.id || api.id || 'tizen-' + ip,
         tokenGerekli: d.TokenAuthSupport === 'true' || d.TokenAuthSupport === true,
+        ...(d.wifiMac ? { mac: d.wifiMac } : {}),
       };
     }
   }

@@ -122,3 +122,30 @@ test('keşif: Roku ve LG', async () => {
   // 8060 açık ama Roku cevabı değilse Roku sayılmaz
   assert.equal(await adresYokla(sahte([8060], { ':8060/': 'hello' }), '10.0.0.6'), null);
 });
+
+test('LG: pointer soketi açılamazsa ana soket kapatılır ve bekleyen istekler temizlenir', async () => {
+  let anaKapandi = false;
+  const t = {
+    wsAc: async (url, o) => {
+      if (url.includes('/pointer')) throw new Error('pointer yok');
+      return {
+        gonder: (m) => {
+          const v = JSON.parse(m);
+          const tv = (x) => setTimeout(() => o.mesaj(JSON.stringify(x)), 1);
+          if (v.type === 'register') tv({ type: 'registered', id: v.id, payload: { 'client-key': 'k1' } });
+          else if (v.uri?.endsWith('getPointerInputSocket')) tv({ type: 'response', id: v.id, payload: { returnValue: true, socketPath: 'wss://10.0.0.8:3001/pointer' } });
+        },
+        kapat() { anaKapandi = true; },
+      };
+    },
+  };
+  const a = new LgAdaptor(t, '10.0.0.8');
+  await assert.rejects(a.baglan(), /pointer yok/);
+  assert.equal(anaKapandi, true);
+});
+
+test('Roku: durum 200 altında gelirse hata verir', async () => {
+  const t = { http: async () => ({ durum: 0, govde: '' }) };
+  const a = new RokuAdaptor(t, '10.0.0.9');
+  await assert.rejects(a.post('keypress/Home'), /Roku 0/);
+});
